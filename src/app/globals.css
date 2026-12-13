@@ -1,0 +1,29 @@
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/inter";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-[#F6F8FB] text-navy-900 font-sans antialiased; }
+  h1, h2, h3, h4 { @apply font-display tracking-tight; }
+  :focus-visible { @apply outline-none ring-2 ring-mint-400 ring-offset-2 ring-offset-white; }
+  ::selection { @apply bg-mint-200 text-navy-900; }
+}
+
+@layer components {
+  .container-x { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+  .card { @apply rounded-3xl bg-white shadow-card ring-1 ring-navy-900/5; }
+  .label { @apply mb-1.5 block text-sm font-medium text-navy-800; }
+  .input { @apply w-full rounded-xl border border-navy-100 bg-white px-3.5 py-2.5 text-sm text-navy-900 placeholder:text-navy-300 transition focus:border-mint-400 focus:outline-none focus:ring-4 focus:ring-mint-100; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium; }
+  .grain { background-image: radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px); background-size: 18px 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}
+
+@keyframes dash { to { stroke-dashoffset: -28; } }
