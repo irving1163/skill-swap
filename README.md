@@ -25,8 +25,10 @@ Built with **Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS �
 | Skills Passport and badges | ✅ | ✅ |
 | Report, block, reviews, verification badge | ✅ | ✅ |
 | Admin: users, reports, disputes, credits, categories, stats | ✅ (`admin@demo.skillswap`) | ✅ role checked in the database |
-| Premium payments | ❌ disabled | ⚙️ Checkout and webhook routes written but **not yet tested against live Stripe**. They return 503 until keys are set. |
-| AI recommendations, learning analytics | ❌ marked “Coming soon” | ❌ not built yet |
+| Premium payments (Stripe Checkout, webhook, billing portal) | ❌ disabled; use the **“Try Premium (demo)”** switch instead | ⚙️ Built; needs Stripe keys. Test in Stripe test mode first. |
+| Premium: full match explanations, advanced filters, analytics, profile customisation, learning recommendations, priority visibility | ✅ | ✅ customisation is enforced by a database trigger |
+| Premium monthly bonus credits (+20) | ❌ | ✅ via `grant_premium_bonuses()` + pg_cron (at most one per month) |
+| Learning recommendations | ✅ **rule-based, not AI** | ✅ |
 
 The live Supabase backend has not been run against a hosted project yet. The SQL migration *has* been executed and security-tested in an embedded Postgres (`npm run test:db`, 20 checks). The TypeScript Supabase client code compiles, but it has not been exercised end to end against a real project. Expect a short round of fixes when you first connect it.
 
@@ -50,8 +52,8 @@ To try the full exchange flow: register, then onboard teaching *Arabic* and lear
 | `npm run dev` | Dev server |
 | `npm run build && npm start` | Production build and server |
 | `npm run build:demo` | Fully static, browser-only demo in `./out` (host it on any static host) |
-| `npm test` | Unit tests for matching and credit maths (19 tests) |
-| `npm run test:db` | Runs the SQL migration in embedded Postgres and attacks it: forged credits, role escalation, booking abuse, RLS leaks (20 checks) |
+| `npm test` | Unit tests for matching, credits, recommendations and analytics (27 tests) |
+| `npm run test:db` | Runs the SQL migration in embedded Postgres and attacks it: forged credits, role escalation, booking abuse, RLS leaks (27 checks) |
 | `npm run typecheck` | TypeScript |
 
 ---
@@ -59,11 +61,12 @@ To try the full exchange flow: register, then onboard teaching *Arabic* and lear
 ## Connecting Supabase (real accounts and database)
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. **SQL Editor →** paste and run `supabase/migrations/0001_init.sql`. You can also use the CLI: `supabase db push`.
+2. **SQL Editor →** paste and run `supabase/migrations/0001_init.sql`, then `0002_premium.sql`. You can also use the CLI: `supabase db push`.
 3. **Storage →** create a public bucket called `avatars`, then run the two storage policies at the bottom of the migration file (they’re commented there).
 4. **Database → Extensions →** enable `pg_cron`, then run:
    ```sql
    select cron.schedule('auto-complete', '0 * * * *', 'select public.auto_complete_bookings()');
+   select cron.schedule('premium-bonus', '0 6 1 * *', 'select public.grant_premium_bonuses()');
    ```
 5. **Authentication → URL configuration:** set the Site URL to your domain. Add `https://YOUR_DOMAIN/update-password` and `/onboarding` to the redirect URLs.
 6. Copy `.env.example` to `.env.local` and fill in:
@@ -102,10 +105,11 @@ The matcher is a transparent, deterministic scorer (0–100). It weighs skills e
 
 1. In Stripe, create a product with a £5.99 monthly recurring price.
 2. Set `STRIPE_SECRET_KEY` and `STRIPE_PREMIUM_PRICE_ID`.
-3. Add a webhook endpoint `https://YOUR_DOMAIN/api/stripe/webhook` for `customer.subscription.*` events, and set `STRIPE_WEBHOOK_SECRET`.
-4. Test with Stripe test mode and `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
+3. Add a webhook endpoint `https://YOUR_DOMAIN/api/stripe/webhook` for `customer.subscription.created`, `.updated` and `.deleted`, and set `STRIPE_WEBHOOK_SECRET`.
+4. In Stripe, turn on the **Customer portal** (Settings → Billing → Customer portal) so members can cancel and update cards.
+5. Test with Stripe test mode (card `4242 4242 4242 4242`).
 
-The webhook updates `subscriptions` and `profiles.plan`. The premium monthly bonus credits aren’t automated yet. Add a scheduled function that writes `premium_bonus` ledger rows.
+The webhook updates `subscriptions` and `profiles.plan` and grants the first bonus. Members manage billing from Settings → Account.
 
 ## Deploying
 

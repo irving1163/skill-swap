@@ -14,6 +14,9 @@ export type Slot =
   | "weekend_afternoons"
   | "weekend_evenings";
 
+export type CoverTheme = "navy" | "mint" | "sunset" | "ocean" | "violet" | "forest";
+export interface ProfileLink { label: string; url: string }
+
 export interface OfferedSkill {
   skill: string; // canonical skill name from the catalogue
   level: Level; // how well the member knows it
@@ -49,6 +52,10 @@ export interface Profile {
   suspended: boolean;
   onboarded: boolean;
   privacy: PrivacySettings;
+  /** Premium profile customisation (ignored/blocked server-side for free members) */
+  headline?: string;
+  coverTheme?: CoverTheme;
+  links?: ProfileLink[];
   isDemo: boolean; // demonstration account — not a real person
   createdAt: string;
   // Aggregates (maintained server-side in production)

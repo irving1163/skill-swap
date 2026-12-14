@@ -5,7 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Award, Bookmark, CalendarPlus, Clock, Flag, Globe2, Languages, MapPin, MessageCircle, MoreHorizontal, ShieldBan, Star } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { BookingModal } from "@/components/BookingModal";
-import { ScoreRing, formatLabel, locationText } from "@/components/Cards";
+import { MatchReasons, ScoreRing, formatLabel, locationText } from "@/components/Cards";
+import { coverClass } from "@/lib/premium";
+import { PremiumBadge } from "@/components/Premium";
+import { ExternalLink } from "lucide-react";
 import { Button, ButtonLink, Card, DemoTag, EmptyState, Field, Modal, Spinner, Stars, Verified, cn } from "@/components/ui";
 import { useAction, useApp, useData } from "@/lib/store";
 import { ruleBasedScorer } from "@/lib/matching";
@@ -44,7 +47,7 @@ function ProfileView() {
 
   return (
     <div className="pb-28">
-      <div className="h-36 bg-navy-900 sm:h-44"><div className="grain h-full" /></div>
+      <div className={cn("h-36 sm:h-44", coverClass(p))}><div className="grain h-full" /></div>
       <div className="container-x -mt-16 grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6">
           <Card className="p-6 sm:p-8">
@@ -54,9 +57,10 @@ function ProfileView() {
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-3xl font-bold">{p.name}</h1>
                   {p.verified ? <span className="chip bg-mint-50 text-mint-700"><Verified className="h-3.5 w-3.5" />Verified</span> : <span className="chip bg-navy-50 text-navy-500">Not yet verified</span>}
-                  {p.plan === "premium" && <span className="chip bg-sun-300/50 text-amber-900">Premium</span>}
+                  {p.plan === "premium" && <PremiumBadge />}
                   {p.isDemo && <DemoTag />}
                 </div>
+                {p.plan === "premium" && p.headline && <p className="mt-1 text-lg font-medium text-navy-700">{p.headline}</p>}
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-navy-500">
                   <span className="inline-flex items-center gap-1"><MapPin className="h-4 w-4" />{locationText(p)}</span>
                   <span className="inline-flex items-center gap-1"><Globe2 className="h-4 w-4" />{formatLabel(p.format)}</span>
@@ -66,6 +70,11 @@ function ProfileView() {
               </div>
             </div>
             <p className="mt-6 whitespace-pre-line text-navy-700">{p.bio || "This member hasn’t written a bio yet."}</p>
+            {p.plan === "premium" && !!p.links?.length && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {p.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="inline-flex items-center gap-1.5 rounded-full bg-navy-50 px-3 py-1.5 text-sm font-medium text-navy-700 hover:bg-navy-100"><ExternalLink className="h-3.5 w-3.5" />{l.label || new URL(l.url).hostname}</a>)}
+              </div>
+            )}
             <div className="mt-6 flex flex-wrap gap-2">
               {isMe ? (
                 <><ButtonLink href="/settings">Edit profile</ButtonLink><ButtonLink href="/passport" variant="outline">View my passport</ButtonLink></>
@@ -121,7 +130,7 @@ function ProfileView() {
           {match && (
             <Card className="p-6">
               <div className="flex items-center gap-4"><ScoreRing score={match.score} size={72} /><div><p className="text-xs font-semibold uppercase tracking-wide text-navy-400">Compatibility</p><p className="font-semibold">{match.headline}</p></div></div>
-              <ul className="mt-4 space-y-1.5 text-sm text-navy-600">{match.reasons.map((r) => <li key={r} className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />{r}</li>)}{match.cautions.map((r) => <li key={r} className="flex gap-2 text-amber-700"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />{r}</li>)}</ul>
+              <MatchReasons m={match} all />
             </Card>
           )}
           <Card className="p-6">

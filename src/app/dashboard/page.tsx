@@ -9,9 +9,20 @@ import { useApp, useData } from "@/lib/store";
 import { fmtDate, timeAgo, useCredits, useMatches, usePeople } from "@/lib/hooks";
 import { computeBadges } from "@/lib/badges";
 import { levelLabel } from "@/lib/skills";
+import { LearningRecommendations } from "@/components/Recommendations";
+import { useEffect } from "react";
 
 function Dashboard() {
-  const { me } = useApp();
+  const { me, reloadMe, toast } = useApp();
+  // Returning from Stripe Checkout: the webhook upgrades the plan; refresh to pick it up.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("upgraded") !== "1") return;
+    toast("Welcome to Premium! It can take a few seconds to activate.");
+    const t = setTimeout(() => void reloadMe(), 3000);
+    window.history.replaceState(null, "", "/dashboard");
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { matches, loading: mLoading } = useMatches(3);
   const credits = useCredits();
   const convos = useData((b) => b.listConversations());
@@ -122,8 +133,10 @@ function Dashboard() {
             </ul>
           </Card>
 
+          <LearningRecommendations />
+
           <Card className="p-5">
-            <div className="flex items-center justify-between"><h2 className="font-sans text-lg font-semibold">Learning progress</h2><Link href="/passport" className="text-xs font-semibold text-navy-600">Passport</Link></div>
+            <div className="flex items-center justify-between"><h2 className="font-sans text-lg font-semibold">Learning progress</h2><Link href="/analytics" className="text-xs font-semibold text-navy-600">Analytics</Link></div>
             <div className="mt-3 flex items-end gap-2">
               <p className="font-display text-4xl font-bold">{earned.length}</p><p className="pb-1 text-sm text-navy-500">of {badges.length} badges earned</p>
             </div>

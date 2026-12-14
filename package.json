@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build:demo": "node scripts/build-demo.mjs",
-    "test:db": "node supabase/tests/security-test.mjs supabase/migrations/0001_init.sql"
+    "test:db": "node supabase/tests/security-test.mjs supabase/migrations/0001_init.sql supabase/migrations/0002_premium.sql"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",

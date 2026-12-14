@@ -8,6 +8,9 @@ import { useAction, useApp, useData } from "@/lib/store";
 import { CATEGORIES, LANGUAGES, LEVELS, SLOTS, categoryOf, levelRank } from "@/lib/skills";
 import { ruleBasedScorer } from "@/lib/matching";
 import type { Level, Slot } from "@/lib/types";
+import { isPremium } from "@/lib/premium";
+import { LockedHint, DemoPlanToggle } from "@/components/Premium";
+import Link from "next/link";
 
 type Distance = "any" | "country" | "city";
 type Mode = "any" | "online" | "in_person";
@@ -31,7 +34,9 @@ function Discover() {
   const [sort, setSort] = useState<"match" | "rating" | "new">(me ? "match" : "rating");
   const [showFilters, setShowFilters] = useState(false);
 
+  const premium0 = isPremium(me);
   const results = useMemo(() => {
+    const premium = premium0;
     const list = (data ?? []).filter((p) => p.id !== me?.id && !(blocked.data ?? []).includes(p.id));
     const term = q.trim().toLowerCase();
     const filtered = list.filter((p) => {
@@ -40,6 +45,7 @@ function Discover() {
         if (!hay.includes(term)) return false;
       }
       if (category && !p.teaches.some((t) => categoryOf(t.skill) === category)) return false;
+      if (!premium) return !(mode === "online" && p.format === "in_person") && !(mode === "in_person" && p.format === "online");
       if (level && !p.teaches.some((t) => levelRank(t.level) >= levelRank(level) && (!category || categoryOf(t.skill) === category))) return false;
       if (mode === "online" && p.format === "in_person") return false;
       if (mode === "in_person" && p.format === "online") return false;
@@ -54,13 +60,14 @@ function Discover() {
     });
     const scored = filtered.map((p) => ({ p, score: me ? ruleBasedScorer.score(me, p)?.score : undefined }));
     scored.sort((a, b) =>
-      sort === "match" ? (b.score ?? -1) - (a.score ?? -1) || b.p.ratingAvg - a.p.ratingAvg
-        : sort === "rating" ? b.p.ratingAvg - a.p.ratingAvg || b.p.ratingCount - a.p.ratingCount
+      sort === "match" ? (b.score ?? -1) - (a.score ?? -1) || Number(b.p.plan === "premium") - Number(a.p.plan === "premium") || b.p.ratingAvg - a.p.ratingAvg
+        : sort === "rating" ? b.p.ratingAvg - a.p.ratingAvg || Number(b.p.plan === "premium") - Number(a.p.plan === "premium") || b.p.ratingCount - a.p.ratingCount
           : b.p.createdAt.localeCompare(a.p.createdAt));
     return scored;
-  }, [data, me, blocked.data, q, category, level, mode, distance, slots, minRating, language, sort]);
+  }, [data, me, blocked.data, q, category, level, mode, distance, slots, minRating, language, sort, premium0]);
 
-  const activeCount = [category, level, distance !== "any", slots.length, minRating, language, mode !== "any"].filter(Boolean).length;
+  const premium = isPremium(me);
+  const activeCount = [category, mode !== "any", ...(premium ? [level, distance !== "any", slots.length, minRating, language] : [])].filter(Boolean).length;
   const clear = () => { setCategory(""); setLevel(""); setDistance("any"); setSlots([]); setMinRating(0); setLanguage(""); setMode("any"); };
 
   const filters = (
@@ -69,12 +76,14 @@ function Discover() {
         <select className="input" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
           <option value="">All categories</option>{CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.emoji} {c.name}</option>)}
         </select></div>
+      <div><p className="label">Online / in person</p>
+        <div className="flex flex-wrap gap-2">{(["any", "online", "in_person"] as Mode[]).map((m) => <ToggleChip key={m} on={mode === m} onClick={() => setMode(m)}>{m === "any" ? "Any" : m === "online" ? "Online" : "In person"}</ToggleChip>)}</div></div>
+      <fieldset disabled={!premium} className={!premium ? "space-y-5 opacity-60" : "space-y-5"} aria-describedby="adv-note">
+        <legend className="mb-3 flex items-center text-xs font-semibold uppercase tracking-wide text-navy-400">Advanced filters{!premium && <LockedHint />}</legend>
       <div><p className="label">Teacher’s experience (at least)</p>
         <select className="input" value={level} onChange={(e) => setLevel(e.target.value as Level | "")} aria-label="Experience level">
           <option value="">Any level</option>{LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
         </select></div>
-      <div><p className="label">Online / in person</p>
-        <div className="flex flex-wrap gap-2">{(["any", "online", "in_person"] as Mode[]).map((m) => <ToggleChip key={m} on={mode === m} onClick={() => setMode(m)}>{m === "any" ? "Any" : m === "online" ? "Online" : "In person"}</ToggleChip>)}</div></div>
       <div><p className="label">Distance</p>
         <div className="flex flex-wrap gap-2">{(["any", "country", "city"] as Distance[]).map((d) => <ToggleChip key={d} on={distance === d} onClick={() => setDistance(d)}>{d === "any" ? "Anywhere" : d === "country" ? "My country" : "My city"}</ToggleChip>)}</div>
         {!me && distance !== "any" && <p className="mt-1 text-xs text-navy-400">Sign in to filter by your location.</p>}</div>
@@ -84,6 +93,8 @@ function Discover() {
         <div className="flex flex-wrap gap-2">{[0, 4, 4.5, 4.8].map((r) => <ToggleChip key={r} on={minRating === r} onClick={() => setMinRating(r)}>{r ? `${r}+ ★` : "Any"}</ToggleChip>)}</div></div>
       <div><p className="label">Speaks</p>
         <select className="input" value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Language"><option value="">Any language</option>{LANGUAGES.map((l) => <option key={l}>{l}</option>)}</select></div>
+      </fieldset>
+      {!premium && <div id="adv-note" className="rounded-2xl bg-sun-300/20 p-3 text-xs text-amber-950">Filter by experience, distance, availability, rating and language with <Link href="/pricing" className="font-semibold underline">Premium</Link>.<div className="mt-2"><DemoPlanToggle compact /></div></div>}
       {activeCount > 0 && <button onClick={clear} className="text-sm font-semibold text-coral-500">Clear all filters</button>}
     </div>
   );

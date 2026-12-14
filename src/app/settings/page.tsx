@@ -9,6 +9,9 @@ import { useAction, useApp, useData, IS_DEMO } from "@/lib/store";
 import { emailSchema, passwordSchema } from "@/lib/validation";
 import { usePeople } from "@/lib/hooks";
 import type { PrivacySettings, Profile } from "@/lib/types";
+import { COVER_THEMES, MAX_LINKS, isPremium, validLink } from "@/lib/premium";
+import { DemoPlanToggle, PremiumBadge, PremiumLock } from "@/components/Premium";
+import { Plus, X } from "lucide-react";
 
 type Tab = "profile" | "skills" | "privacy" | "account" | "blocked";
 
@@ -46,9 +49,11 @@ function Settings() {
     if (draft.name.trim().length < 2) e.name = "Enter your name.";
     if (!draft.teaches.length) e.skills = "Keep at least one skill you can teach.";
     if (!draft.learns.length) e.skills = "Keep at least one skill you want to learn.";
+    if ((draft.links ?? []).some((l) => !validLink(l.url))) e.links = "Links must be full web addresses starting with https://";
     setErrors(e);
     if (Object.keys(e).length) return toast(Object.values(e)[0], "error");
-    await run(() => backend.updateMyProfile({ name: draft.name.trim(), city: draft.city.trim(), country: draft.country.trim(), bio: draft.bio.trim(), teaches: draft.teaches, learns: draft.learns, format: draft.format, availability: draft.availability, languages: draft.languages, privacy: draft.privacy }), "Changes saved");
+    await run(() => backend.updateMyProfile({ name: draft.name.trim(), city: draft.city.trim(), country: draft.country.trim(), bio: draft.bio.trim(), teaches: draft.teaches, learns: draft.learns, format: draft.format, availability: draft.availability, languages: draft.languages, privacy: draft.privacy,
+      ...(isPremium(me) ? { headline: (draft.headline ?? "").trim(), coverTheme: draft.coverTheme ?? "navy", links: (draft.links ?? []).filter((l) => l.url.trim()) } : {}) }), "Changes saved");
   };
 
   const [email, setEmail] = useState(session!.email);
@@ -68,7 +73,46 @@ function Settings() {
       <PageHeader title="Settings" subtitle="Manage your profile, skills, privacy and account." />
       <Tabs value={tab} onChange={setTab} tabs={[{ value: "profile", label: "Profile" }, { value: "skills", label: "Skills & preferences" }, { value: "privacy", label: "Privacy" }, { value: "account", label: "Account" }, { value: "blocked", label: "Blocked" }]} />
 
-      {tab === "profile" && <><Section title="Your profile" desc="This is what other members see."><BasicsFields draft={draft} set={set} errors={errors} /></Section>{saveBar}</>}
+      {tab === "profile" && (
+        <div className="space-y-5">
+          <Section title="Your profile" desc="This is what other members see."><BasicsFields draft={draft} set={set} errors={errors} /></Section>
+          {isPremium(me) ? (
+            <Section title="Customise your profile" desc="Stand out with a headline, cover colour and portfolio links.">
+              <div className="space-y-5">
+                <Field label="Headline" htmlFor="pf-headline" hint={`${(draft.headline ?? "").length}/90 · Shown under your name, e.g. “Arabic tutor & aspiring brand designer”`}>
+                  <input id="pf-headline" className="input" maxLength={90} value={draft.headline ?? ""} onChange={(e) => set({ headline: e.target.value })} />
+                </Field>
+                <div>
+                  <span className="label">Cover colour</span>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Cover colour">
+                    {COVER_THEMES.map((t) => (
+                      <button key={t.value} type="button" role="radio" aria-checked={(draft.coverTheme ?? "navy") === t.value} onClick={() => set({ coverTheme: t.value })}
+                        className={cn("flex flex-col items-center gap-1 rounded-2xl p-1.5 text-xs", (draft.coverTheme ?? "navy") === t.value ? "ring-2 ring-mint-400" : "ring-1 ring-navy-100")}>
+                        <span className={cn("block h-10 w-16 rounded-xl", t.cls)} />{t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <span className="label">Portfolio links (up to {MAX_LINKS})</span>
+                  <div className="space-y-2">
+                    {(draft.links ?? []).map((l, i) => (
+                      <div key={i} className="grid grid-cols-[1fr_2fr_auto] gap-2">
+                        <input className="input" placeholder="Label" maxLength={40} value={l.label} aria-label={`Link ${i + 1} label`} onChange={(e) => set({ links: draft.links!.map((x, j) => j === i ? { ...x, label: e.target.value } : x) })} />
+                        <input className="input" placeholder="https://…" type="url" value={l.url} aria-label={`Link ${i + 1} address`} onChange={(e) => set({ links: draft.links!.map((x, j) => j === i ? { ...x, url: e.target.value } : x) })} />
+                        <button type="button" aria-label="Remove link" className="rounded-full p-2 text-navy-400 hover:text-coral-500" onClick={() => set({ links: draft.links!.filter((_, j) => j !== i) })}><X className="h-4 w-4" /></button>
+                      </div>
+                    ))}
+                    {(draft.links ?? []).length < MAX_LINKS && <Button type="button" size="sm" variant="outline" onClick={() => set({ links: [...(draft.links ?? []), { label: "", url: "" }] })}><Plus className="h-4 w-4" />Add link</Button>}
+                    {errors.links && <p role="alert" className="text-xs text-coral-500">{errors.links}</p>}
+                  </div>
+                </div>
+              </div>
+            </Section>
+          ) : <PremiumLock feature="customisation">Add a headline, a cover colour and up to three portfolio links to your profile.</PremiumLock>}
+          {saveBar}
+        </div>
+      )}
 
       {tab === "skills" && (
         <div className="space-y-5">
@@ -120,7 +164,21 @@ function Settings() {
               <Button type="submit" variant="outline" loading={busy}>Update password</Button>
             </form>
           </Section>
-          <Section title="Membership"><p className="text-sm text-navy-600">You’re on the <strong>{me!.plan === "premium" ? "Premium" : "Free"}</strong> plan.</p><Button variant="soft" className="mt-3" onClick={() => router.push("/pricing")}>View plans</Button></Section>
+          <Section title="Membership">
+            <p className="flex items-center gap-2 text-sm text-navy-600">You’re on the <strong>{isPremium(me) ? "Premium" : "Free"}</strong> plan.{isPremium(me) && <PremiumBadge />}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {isPremium(me) && !IS_DEMO
+                ? <Button variant="outline" loading={busy} onClick={() => run(async () => {
+                    const res = await fetch("/api/stripe/portal", { method: "POST", headers: { Authorization: `Bearer ${(await backend.accessToken()) ?? ""}` } });
+                    const body = await res.json();
+                    if (!res.ok) throw new Error(body.error ?? "Couldn’t open billing");
+                    window.location.href = body.url;
+                  })}>Manage subscription & billing</Button>
+                : <Button variant="soft" onClick={() => router.push("/pricing")}>View plans</Button>}
+              <DemoPlanToggle />
+            </div>
+            {isPremium(me) && !IS_DEMO && <p className="mt-2 text-xs text-navy-400">Update your card, download invoices or cancel anytime in Stripe’s secure billing portal.</p>}
+          </Section>
           <Section title="Delete account" desc="Permanently delete your profile, messages and credit history. This can’t be undone.">
             <Button variant="danger" onClick={async () => { if (prompt("Type DELETE to permanently delete your account") === "DELETE") { if (await run(() => backend.deleteAccount(), "Account deleted")) { refresh(); router.push("/"); } } }}>Delete my account</Button>
           </Section>

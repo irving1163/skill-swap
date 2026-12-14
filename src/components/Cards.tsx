@@ -6,6 +6,9 @@ import type { MatchResult } from "@/lib/matching";
 import { matchTone } from "@/lib/matching";
 import { Avatar } from "./Avatar";
 import { Badge, DemoTag, Stars, Verified, cn } from "./ui";
+import { useApp } from "@/lib/store";
+import { isPremium } from "@/lib/premium";
+import { Lock } from "lucide-react";
 
 export function locationText(p: Profile) {
   return [p.city, p.country].filter(Boolean).join(", ") || "Location hidden";
@@ -38,6 +41,7 @@ export function ProfileCard({ p, saved, onSave, score }: { p: Profile; saved?: b
             <h3 className="truncate font-sans text-base font-semibold"><Link href={`/profile?id=${p.id}`} className="after:absolute after:inset-0">{p.name}</Link></h3>
             {p.verified && <Verified />}
           </div>
+          {p.plan === "premium" && p.headline && <p className="truncate text-xs font-medium text-navy-700">{p.headline}</p>}
           <p className="mt-0.5 flex items-center gap-1 text-xs text-navy-500"><MapPin className="h-3 w-3" aria-hidden />{locationText(p)}</p>
           <div className="mt-1"><Stars value={p.ratingAvg} count={p.ratingCount} /></div>
         </div>
@@ -94,10 +98,7 @@ export function MatchCard({ m, onBook, compact }: { m: MatchResult; onBook?: () 
       </div>
       {!compact && (
         <>
-          <ul className="mt-4 space-y-1.5 text-sm text-navy-600">
-            {m.reasons.slice(0, 4).map((r) => <li key={r} className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />{r}</li>)}
-            {m.cautions.slice(0, 1).map((r) => <li key={r} className="flex gap-2 text-amber-700"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />{r}</li>)}
-          </ul>
+          <MatchReasons m={m} />
           <div className="mt-4 flex flex-wrap gap-2">
             <Link href={`/profile?id=${p.id}`} className="inline-flex h-9 items-center rounded-full border border-navy-200 px-4 text-sm font-semibold hover:bg-navy-50">View profile</Link>
             {onBook && m.theyTeachYou.length > 0 && <button onClick={onBook} className="inline-flex h-9 items-center rounded-full bg-navy-900 px-4 text-sm font-semibold text-white hover:bg-navy-800">Request exchange</button>}
@@ -106,6 +107,28 @@ export function MatchCard({ m, onBook, compact }: { m: MatchResult; onBook?: () 
         </>
       )}
     </article>
+  );
+}
+
+/** Full "why you match" breakdown — Premium. Free members see the score and headline only. */
+export function MatchReasons({ m, all }: { m: MatchResult; all?: boolean }) {
+  const { me } = useApp();
+  if (!isPremium(me)) {
+    return (
+      <Link href="/pricing" className="group mt-4 block rounded-2xl border border-dashed border-amber-300 bg-amber-50/60 p-3 text-sm">
+        <div aria-hidden className="space-y-1.5 blur-[3px] select-none">
+          <div className="h-2.5 w-4/5 rounded bg-navy-200" /><div className="h-2.5 w-3/5 rounded bg-navy-200" /><div className="h-2.5 w-2/3 rounded bg-navy-200" />
+        </div>
+        <p className="mt-2 flex items-center gap-1.5 font-semibold text-amber-900"><Lock className="h-3.5 w-3.5" />See exactly why you match with Premium</p>
+      </Link>
+    );
+  }
+  const n = all ? undefined : 4;
+  return (
+    <ul className="mt-4 space-y-1.5 text-sm text-navy-600">
+      {m.reasons.slice(0, n).map((r) => <li key={r} className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />{r}</li>)}
+      {m.cautions.slice(0, all ? undefined : 1).map((r) => <li key={r} className="flex gap-2 text-amber-700"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />{r}</li>)}
+    </ul>
   );
 }
 

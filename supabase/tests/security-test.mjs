@@ -14,7 +14,7 @@ grant usage on schema public to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant all on functions to anon, authenticated;
 `);
-try { await db.exec(fs.readFileSync(process.argv[2], "utf8")); } catch (e) { console.log("SQL ERROR:", e.message, e.position); process.exit(1); }
+try { for (const f of process.argv.slice(2)) await db.exec(fs.readFileSync(f, "utf8")); } catch (e) { console.log("SQL ERROR:", e.message, e.position); process.exit(1); }
 console.log("migration OK");
 const A = "11111111-1111-1111-1111-111111111111", B = "22222222-2222-2222-2222-222222222222", ADM = "33333333-3333-3333-3333-333333333333";
 for (const [id, n] of [[A, "Amira"], [B, "Leo"], [ADM, "Mod"]]) await q(`insert into auth.users values ($1, $2, jsonb_build_object('name',$3::text))`, [id, n + "@x", n]);
@@ -88,3 +88,27 @@ await as(ADM); console.log("admin sees bookings:", (await q(`select count(*)::in
 await db.exec("reset role; set role anon"); await q(`select set_config('request.jwt.claim.sub', '', false)`);
 console.log("anon sees bookings:", (await q(`select count(*)::int n from bookings`)).rows[0].n, "(expect 0)");
 console.log("anon sees profiles_public:", (await q(`select count(*)::int n from profiles_public`)).rows[0].n);
+
+// ---------- Premium (0002) ----------
+if (process.argv.length > 3) {
+  await db.exec("reset role");
+  await q(`update profiles set suspended=false where id=$1`, [B]);
+  await as(A); await q(`update profiles set headline='Hacker', cover_theme='sunset' where id=$1`, [A]);
+  await db.exec("reset role");
+  let r = (await q(`select headline, cover_theme from profiles where id=$1`, [A])).rows[0];
+  console.log(r.headline === "" && r.cover_theme === "navy" ? "✅ free member can't set premium customisation" : "❌ free customisation saved");
+  await q(`update profiles set plan='premium' where id=$1`, [A]);
+  await q(`insert into subscriptions (user_id, status) values ($1, 'active')`, [A]);
+  await as(A); await q(`update profiles set headline='Arabic tutor', cover_theme='sunset' where id=$1`, [A]);
+  await db.exec("reset role");
+  r = (await q(`select headline, cover_theme from profiles where id=$1`, [A])).rows[0];
+  console.log(r.headline === "Arabic tutor" ? "✅ premium member can customise" : "❌ premium customisation blocked");
+  await as(A); await expectFail("non-http link", () => q(`update profiles set links='[{"label":"x","url":"javascript:alert(1)"}]' where id=$1`, [A]));
+  await expectFail("client grants own bonus", () => q(`select grant_premium_bonuses()`));
+  await expectFail("client sets own plan", () => q(`update profiles set plan='premium' where id=$1`, [B]));
+  await db.exec("reset role");
+  const before = await bal(A);
+  const g1 = (await q(`select grant_premium_bonuses() n`)).rows[0].n, g2 = (await q(`select grant_premium_bonuses() n`)).rows[0].n;
+  console.log(g1 === 1 && g2 === 0 && (await bal(A)) === before + 20 ? "✅ premium bonus granted once per month" : `❌ bonus ${g1}/${g2}`);
+  await as(A); console.log((await q(`select headline from profiles_public where id=$1`, [A])).rows[0]?.headline === "Arabic tutor" ? "✅ view exposes headline" : "❌ view");
+}

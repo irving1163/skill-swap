@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, CalendarDays, Coins, Compass, Home, LogOut, Menu, MessageCircle, Settings, Shield, Sparkles, Users, Award, X, FlaskConical, RotateCcw } from "lucide-react";
+import { BarChart3, Bell, CalendarDays, Coins, Compass, Home, LogOut, Menu, MessageCircle, Settings, Shield, Sparkles, Users, Award, X, FlaskConical, RotateCcw } from "lucide-react";
 import { Logo } from "./Logo";
 import { Avatar } from "./Avatar";
 import { ButtonLink, cn } from "./ui";
@@ -98,6 +98,8 @@ export function Navbar() {
                     {[
                       { href: `/profile?id=${me!.id}`, label: "My profile", icon: Users },
                       { href: "/passport", label: "Skills Passport", icon: Award },
+                      { href: "/analytics", label: me!.plan === "premium" ? "Analytics" : "Analytics (Premium)", icon: BarChart3 },
+                      { href: "/circles", label: "Circles", icon: Users },
                       { href: "/credits", label: "Credits", icon: Coins },
                       { href: "/settings", label: "Settings & privacy", icon: Settings },
                       ...(me!.role === "admin" ? [{ href: "/admin", label: "Admin", icon: Shield }] : []),

@@ -18,6 +18,7 @@ const toProfile = (r: Row): Profile => ({
   id: r.id, name: r.name, avatarUrl: r.avatar_url, city: r.city ?? "", country: r.country ?? "", bio: r.bio ?? "",
   teaches: r.teaches ?? [], learns: r.learns ?? [], format: r.format, availability: r.availability ?? [], languages: r.languages ?? [],
   verified: r.verified, role: r.role, plan: r.plan, suspended: r.suspended, onboarded: r.onboarded, privacy: r.privacy,
+  headline: r.headline ?? "", coverTheme: r.cover_theme ?? "navy", links: r.links ?? [],
   isDemo: r.is_demo, createdAt: r.created_at, ratingAvg: Number(r.rating_avg ?? 0), ratingCount: r.rating_count ?? 0,
   exchangesCompleted: r.exchanges_completed ?? 0, hoursTaught: Number(r.hours_taught ?? 0), hoursLearned: Number(r.hours_learned ?? 0),
 });
@@ -99,7 +100,7 @@ export class SupabaseBackend implements Backend {
   async updateMyProfile(patch: Partial<Profile>) {
     const id = await this.uid();
     const map: Row = {};
-    const allowed: [keyof Profile, string][] = [["name", "name"], ["avatarUrl", "avatar_url"], ["city", "city"], ["country", "country"], ["bio", "bio"], ["teaches", "teaches"], ["learns", "learns"], ["format", "format"], ["availability", "availability"], ["languages", "languages"], ["privacy", "privacy"], ["onboarded", "onboarded"]];
+    const allowed: [keyof Profile, string][] = [["name", "name"], ["avatarUrl", "avatar_url"], ["city", "city"], ["country", "country"], ["bio", "bio"], ["teaches", "teaches"], ["learns", "learns"], ["format", "format"], ["availability", "availability"], ["languages", "languages"], ["privacy", "privacy"], ["onboarded", "onboarded"], ["headline", "headline"], ["coverTheme", "cover_theme"], ["links", "links"]];
     for (const [k, col] of allowed) if (k in patch) map[col] = patch[k];
     check(await this.sb.from("profiles").update(map).eq("id", id));
     return (await this.getProfile(id))!;

@@ -98,6 +98,13 @@ export class DemoBackend implements Backend {
     this.commit();
   }
 
+  /** Demo-only: switch the signed-in member between Free and Premium without payment, to preview Premium features. */
+  async demoSetPlan(plan: "free" | "premium") {
+    const p = this.w.profiles.find((x) => x.id === this.me())!;
+    p.plan = plan;
+    this.commit();
+  }
+
   resetDemo() {
     this.w = fresh();
     this.commit();
@@ -219,6 +226,12 @@ export class DemoBackend implements Backend {
     // Fields a member may never change themselves (server enforces the same in production)
     const { role, plan, verified, suspended, isDemo, ratingAvg, ratingCount, exchangesCompleted, hoursTaught, hoursLearned, id: _id, createdAt, ...safe } = patch;
     void role; void plan; void verified; void suspended; void isDemo; void ratingAvg; void ratingCount; void exchangesCompleted; void hoursTaught; void hoursLearned; void _id; void createdAt;
+    // Premium-only customisation (the database trigger enforces the same rule in production)
+    if (p.plan !== "premium" && ("headline" in safe || "coverTheme" in safe || "links" in safe)) {
+      delete safe.headline; delete safe.coverTheme; delete safe.links;
+    }
+    if (safe.links) safe.links = safe.links.slice(0, 3).filter((l) => /^https?:\/\//i.test(l.url)).map((l) => ({ label: l.label.slice(0, 40), url: l.url.slice(0, 300) }));
+    if (safe.headline !== undefined) safe.headline = safe.headline.slice(0, 90);
     Object.assign(p, safe);
     this.commit();
     return this.profileWithStats(p);

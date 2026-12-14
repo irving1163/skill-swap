@@ -30,6 +30,7 @@ export async function POST(req: Request) {
         current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null, updated_at: new Date().toISOString(),
       });
       await admin.from("profiles").update({ plan: active ? "premium" : "free" }).eq("id", userId);
+      if (active) await admin.rpc("grant_premium_bonuses"); // idempotent: at most one bonus per member per month
     }
   }
   return NextResponse.json({ received: true });
