@@ -9,6 +9,7 @@ import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Backend, BookingRequest, NewCircle, Session } from "./types";
 import { BackendError } from "./types";
+import type { GenderMode } from "../gender";
 import type { Booking, Circle, Conversation, CreditTx, Message, PlatformStats, Profile, Report, Review } from "../types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -18,6 +19,7 @@ const toProfile = (r: Row): Profile => ({
   id: r.id, name: r.name, avatarUrl: r.avatar_url, city: r.city ?? "", country: r.country ?? "", bio: r.bio ?? "",
   teaches: r.teaches ?? [], learns: r.learns ?? [], format: r.format, availability: r.availability ?? [], languages: r.languages ?? [],
   verified: r.verified, role: r.role, plan: r.plan, suspended: r.suspended, onboarded: r.onboarded, privacy: r.privacy,
+  gender: r.gender ?? null, sameGenderOnly: !!r.same_gender_only,
   headline: r.headline ?? "", coverTheme: r.cover_theme ?? "navy", links: r.links ?? [],
   isDemo: r.is_demo, createdAt: r.created_at, ratingAvg: Number(r.rating_avg ?? 0), ratingCount: r.rating_count ?? 0,
   exchangesCompleted: r.exchanges_completed ?? 0, hoursTaught: Number(r.hours_taught ?? 0), hoursLearned: Number(r.hours_learned ?? 0),
@@ -100,7 +102,7 @@ export class SupabaseBackend implements Backend {
   async updateMyProfile(patch: Partial<Profile>) {
     const id = await this.uid();
     const map: Row = {};
-    const allowed: [keyof Profile, string][] = [["name", "name"], ["avatarUrl", "avatar_url"], ["city", "city"], ["country", "country"], ["bio", "bio"], ["teaches", "teaches"], ["learns", "learns"], ["format", "format"], ["availability", "availability"], ["languages", "languages"], ["privacy", "privacy"], ["onboarded", "onboarded"], ["headline", "headline"], ["coverTheme", "cover_theme"], ["links", "links"]];
+    const allowed: [keyof Profile, string][] = [["name", "name"], ["avatarUrl", "avatar_url"], ["city", "city"], ["country", "country"], ["bio", "bio"], ["teaches", "teaches"], ["learns", "learns"], ["format", "format"], ["availability", "availability"], ["languages", "languages"], ["privacy", "privacy"], ["onboarded", "onboarded"], ["headline", "headline"], ["coverTheme", "cover_theme"], ["links", "links"], ["gender", "gender"], ["sameGenderOnly", "same_gender_only"]];
     for (const [k, col] of allowed) if (k in patch) map[col] = patch[k];
     check(await this.sb.from("profiles").update(map).eq("id", id));
     return (await this.getProfile(id))!;
@@ -186,6 +188,14 @@ export class SupabaseBackend implements Backend {
   async blockUser(id: string) { const me = await this.uid(); check(await this.sb.from("blocks").upsert({ blocker_id: me, blocked_id: id })); }
   async unblockUser(id: string) { const me = await this.uid(); check(await this.sb.from("blocks").delete().eq("blocker_id", me).eq("blocked_id", id)); }
   async listBlocked() { return (check(await this.sb.from("blocks").select("blocked_id")) ?? []).map((r: Row) => r.blocked_id); }
+
+  async getGenderMode() {
+    const { data } = await this.sb.from("platform_settings").select("value").eq("key", "gender_separation").maybeSingle();
+    const v = Number(data?.value ?? 2);
+    return (v === 0 || v === 1 ? v : 2) as GenderMode;
+  }
+  async adminSetGenderMode(mode: GenderMode) { check(await this.sb.rpc("admin_set_gender_mode", { p_mode: mode })); }
+  async adminSetGender(userId: string, gender: "male" | "female") { check(await this.sb.rpc("admin_set_gender", { p_user: userId, p_gender: gender })); }
 
   // ---------- Admin (every call is re-checked by is_admin() in the database) ----------
   async adminListUsers() { return (check(await this.sb.from("profiles_public").select("*").order("created_at", { ascending: false }).limit(1000)) ?? []).map(toProfile); }

@@ -67,8 +67,8 @@ describe("credit rules", () => {
     const total = balanceOf(w.txs);
     expect(total).toBe(w.profiles.length * CREDIT_RULES.welcomeBonus - w.bookings.filter((b) => b.status === "accepted").reduce((s, b) => s + b.credits, 0));
     const amira = summarise(w.txs, w.bookings, "demo-amira");
-    expect(amira.available).toBe(40 + 20 + 20 + 40 - 20); // welcome + 2x Arabic taught + cooking taught (120 min) - design learned
-    expect(amira.earned).toBe(80);
+    expect(amira.available).toBe(40 + 20 + 20 - 20); // welcome + 2x Arabic taught - Figma learned
+    expect(amira.earned).toBe(40);
     expect(amira.spent).toBe(20);
   });
 });

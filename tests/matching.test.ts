@@ -63,11 +63,15 @@ describe("matching", () => {
     expect(findMatches(A, [B], { excludeIds: ["B"] })).toHaveLength(0);
   });
 
-  it("finds Leo for Amira in the demo data as the top match", () => {
+  it("finds a same-gender perfect swap for the demo accounts", () => {
     const amira = DEMO_PROFILES.find((p) => p.id === "demo-amira")!;
-    const top = findMatches(amira, DEMO_PROFILES)[0];
-    expect(top.profile.id).toBe("demo-leo");
-    expect(top.mutual).toBe(true);
+    const women = DEMO_PROFILES.filter((p) => p.gender === "female");
+    expect(findMatches(amira, women)[0].profile.id).toBe("demo-nadia");
+    expect(findMatches(amira, women)[0].mutual).toBe(true);
+    const leo = DEMO_PROFILES.find((p) => p.id === "demo-leo")!;
+    const men = DEMO_PROFILES.filter((p) => p.gender === "male");
+    expect(findMatches(leo, men)[0].profile.id).toBe("demo-kwame");
+    expect(findMatches(leo, men)[0].mutual).toBe(true);
   });
 
   it("keeps every score within 0..100", () => {

@@ -88,7 +88,7 @@ export function MultiChips<T extends string>({ options, value, onChange }: { opt
 export const SLOT_OPTIONS = SLOTS.map((s) => ({ value: s.value as Slot, label: s.label }));
 export const LANGUAGE_OPTIONS = LANGUAGES.map((l) => ({ value: l, label: l }));
 
-export function BasicsFields({ draft, set, errors }: { draft: Profile; set: (p: Partial<Profile>) => void; errors: Record<string, string> }) {
+export function BasicsFields({ draft, set, errors, genderLocked }: { draft: Profile; set: (p: Partial<Profile>) => void; errors: Record<string, string>; genderLocked?: boolean }) {
   const { backend, toast } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -114,6 +114,17 @@ export function BasicsFields({ draft, set, errors }: { draft: Profile; set: (p: 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Town or city" htmlFor="pf-city" error={errors.city}><input id="pf-city" className="input" value={draft.city} onChange={(e) => set({ city: e.target.value })} maxLength={80} placeholder="e.g. London" /></Field>
         <Field label="Country" htmlFor="pf-country" error={errors.country}><input id="pf-country" className="input" value={draft.country} onChange={(e) => set({ country: e.target.value })} maxLength={80} placeholder="e.g. United Kingdom" /></Field>
+      </div>
+      <div>
+        <span className="label">Gender</span>
+        {genderLocked ? (
+          <p className="rounded-xl bg-navy-50 px-3.5 py-2.5 text-sm text-navy-700">{draft.gender === "female" ? "Female" : "Male"} <span className="text-navy-400">· contact a moderator to change this</span></p>
+        ) : (
+          <div className="flex gap-2" role="radiogroup" aria-label="Gender">
+            {(["female", "male"] as const).map((g) => <ToggleChip key={g} on={draft.gender === g} onClick={() => set({ gender: g })}>{g === "female" ? "Female" : "Male"}</ToggleChip>)}
+          </div>
+        )}
+        {errors.gender ? <p className="mt-1 text-xs text-coral-500" role="alert">{errors.gender}</p> : <p className="mt-1 text-xs text-navy-400">Never shown on your profile. Used only to connect you with members of the same gender.{!genderLocked && " You can’t change it yourself later."}</p>}
       </div>
       <Field label="Short bio" htmlFor="pf-bio" hint={`${draft.bio.length}/600 · What do you love teaching? What are you curious about?`} error={errors.bio}>
         <textarea id="pf-bio" className="input min-h-28" value={draft.bio} onChange={(e) => set({ bio: e.target.value })} maxLength={600} />

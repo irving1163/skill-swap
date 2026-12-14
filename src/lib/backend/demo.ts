@@ -12,8 +12,9 @@ import type { Booking, Circle, Conversation, CreditTx, Message, PlatformStats, P
 import { buildDemoWorld, DEFAULT_PRIVACY } from "./demo-data";
 import { CREDIT_RULES, balanceOf, canMarkComplete, rowsOnAccept, rowsOnCancel, rowsOnComplete, sessionCost, validateBookingTime, type LedgerRow } from "../credits";
 import { CATEGORIES } from "../skills";
+import { canInteract, DEFAULT_GENDER_MODE, type GenderMode } from "../gender";
 
-const KEY = "skillswap-demo-v1";
+const KEY = "skillswap-demo-v2"; // bumped: demo data now includes genders
 const SESSION_KEY = "skillswap-demo-session";
 
 interface Account { email: string; password: string; userId: string }
@@ -23,12 +24,13 @@ interface World extends ReturnType<typeof buildDemoWorld> {
   blocked: Record<string, string[]>;
   reports: Report[];
   categories: { slug: string; name: string; enabled: boolean }[];
+  genderMode: GenderMode;
 }
 
 export const DEMO_PASSWORD = "demo1234";
 export const DEMO_LOGINS = [
-  { email: "amira@demo.skillswap", name: "Amira", note: "Teaches Arabic · wants Graphic Design", userId: "demo-amira" },
-  { email: "leo@demo.skillswap", name: "Leo", note: "Teaches Graphic Design · wants Arabic", userId: "demo-leo" },
+  { email: "amira@demo.skillswap", name: "Amira", note: "Teaches Arabic · wants Graphic Design & Figma", userId: "demo-amira" },
+  { email: "leo@demo.skillswap", name: "Leo", note: "Teaches Graphic Design · wants Python", userId: "demo-leo" },
   { email: "admin@demo.skillswap", name: "Morgan", note: "Moderator (admin) account", userId: "demo-admin" },
 ];
 
@@ -43,8 +45,9 @@ function fresh(): World {
     accounts: DEMO_LOGINS.map((l) => ({ email: l.email, password: DEMO_PASSWORD, userId: l.userId })),
     saved: {},
     blocked: {},
-    reports: [{ id: "rep1", reporterId: "demo-elena", subjectId: "demo-marcus", reason: "No-show", details: "Didn't turn up to our session and didn't message. (Demo report.)", status: "open", createdAt: now() }],
+    reports: [{ id: "rep1", reporterId: "demo-tom", subjectId: "demo-marcus", reason: "No-show", details: "Didn't turn up to our session and didn't message. (Demo report.)", status: "open", createdAt: now() }],
     categories: CATEGORIES.map((c) => ({ slug: c.slug, name: c.name, enabled: true })),
+    genderMode: DEFAULT_GENDER_MODE,
   };
 }
 
@@ -117,6 +120,18 @@ export class DemoBackend implements Backend {
     if (p?.suspended) throw new BackendError("This account is suspended.");
     return id;
   }
+  private viewerId(): string | null { return this.actAs ?? this.session?.userId ?? null; }
+  private raw(id: string | null) { return id ? this.w.profiles.find((x) => x.id === id) ?? null : null; }
+  /** Same-gender rule (mirrors public.can_interact in SQL). Admins see everyone for moderation. */
+  private allowed(viewer: string | null, targetId: string) {
+    const v = this.raw(viewer);
+    if (v?.role === "admin") return true;
+    return canInteract(v, this.raw(targetId), this.w.genderMode ?? DEFAULT_GENDER_MODE);
+  }
+  private assertAllowed(a: string, b: string, msg: string) {
+    if (!canInteract(this.raw(a), this.raw(b), this.w.genderMode ?? DEFAULT_GENDER_MODE)) throw new BackendError(msg);
+  }
+
   private isAdmin() {
     const p = this.w.profiles.find((x) => x.id === this.me());
     if (p?.role !== "admin") throw new BackendError("Admins only.");
@@ -127,11 +142,14 @@ export class DemoBackend implements Backend {
     const hrs = (arr: Booking[]) => Math.round(arr.reduce((s, b) => s + b.durationMinutes, 0) / 6) / 10;
     // Mirror the privacy masking done by the profiles_public view in production
     const self = p.id === (this.actAs ?? this.session?.userId);
+    const viewerIsAdmin = this.raw(this.viewerId())?.role === "admin";
     const loc = p.privacy?.showLocation ?? "city";
     return {
       ...p,
       city: self || loc === "city" ? p.city : "",
       country: self || loc !== "hidden" ? p.country : "",
+      gender: self || viewerIsAdmin ? p.gender ?? null : null,
+      sameGenderOnly: self || viewerIsAdmin ? !!p.sameGenderOnly : false,
       ratingCount: reviews.length,
       ratingAvg: reviews.length ? Math.round((reviews.reduce((s, r) => s + r.rating, 0) / reviews.length) * 10) / 10 : 0,
       exchangesCompleted: done.length,
@@ -214,11 +232,13 @@ export class DemoBackend implements Backend {
   async getProfile(id: string) {
     await wait(60);
     const p = this.w.profiles.find((x) => x.id === id);
-    return p ? this.profileWithStats(p) : null;
+    if (!p || !this.allowed(this.viewerId(), p.id)) return null;
+    return this.profileWithStats(p);
   }
   async listProfiles() {
     await wait(80);
-    return this.w.profiles.filter((p) => p.onboarded && !p.suspended).map((p) => this.profileWithStats(p));
+    const viewer = this.viewerId();
+    return this.w.profiles.filter((p) => p.onboarded && !p.suspended && this.allowed(viewer, p.id)).map((p) => this.profileWithStats(p));
   }
   async updateMyProfile(patch: Partial<Profile>) {
     const id = this.me();
@@ -226,6 +246,9 @@ export class DemoBackend implements Backend {
     // Fields a member may never change themselves (server enforces the same in production)
     const { role, plan, verified, suspended, isDemo, ratingAvg, ratingCount, exchangesCompleted, hoursTaught, hoursLearned, id: _id, createdAt, ...safe } = patch;
     void role; void plan; void verified; void suspended; void isDemo; void ratingAvg; void ratingCount; void exchangesCompleted; void hoursTaught; void hoursLearned; void _id; void createdAt;
+    // Gender can be set once; only admins change it afterwards (same rule as the database trigger)
+    if (p.gender && "gender" in safe && safe.gender !== p.gender) delete safe.gender;
+    if (safe.gender && safe.gender !== "male" && safe.gender !== "female") delete safe.gender;
     // Premium-only customisation (the database trigger enforces the same rule in production)
     if (p.plan !== "premium" && ("headline" in safe || "coverTheme" in safe || "links" in safe)) {
       delete safe.headline; delete safe.coverTheme; delete safe.links;
@@ -270,6 +293,7 @@ export class DemoBackend implements Backend {
     const teacher = this.w.profiles.find((p) => p.id === req.teacherId);
     if (!teacher || teacher.suspended) throw new BackendError("This member isn't available.");
     if ((this.w.blocked[req.teacherId] ?? []).includes(me) || (this.w.blocked[me] ?? []).includes(req.teacherId)) throw new BackendError("You can't book this member.");
+    this.assertAllowed(me, req.teacherId, "You can't book this member.");
     if (!teacher.teaches.some((t) => t.skill === req.skill)) throw new BackendError(`${teacher.name} doesn't teach ${req.skill}.`);
     const timeErr = validateBookingTime(new Date(req.startsAt));
     if (timeErr) throw new BackendError(timeErr);
@@ -294,6 +318,7 @@ export class DemoBackend implements Backend {
     if (b.teacherId !== me) throw new BackendError("Only the teacher can respond to this request.");
     if (b.status !== "pending") throw new BackendError("This request has already been handled.");
     if (accept) {
+      this.assertAllowed(b.learnerId, b.teacherId, "You can't accept this request.");
       const available = balanceOf(this.w.txs.filter((t) => t.userId === b.learnerId));
       if (available < b.credits) throw new BackendError("The learner no longer has enough credits.");
       b.status = "accepted";
@@ -387,6 +412,7 @@ export class DemoBackend implements Backend {
     if (!body) throw new BackendError("Message is empty.");
     if (body.length > 2000) throw new BackendError("Messages are limited to 2,000 characters.");
     if ((this.w.blocked[to] ?? []).includes(me) || (this.w.blocked[me] ?? []).includes(to)) throw new BackendError("You can't message this member.");
+    this.assertAllowed(me, to, "You can't message this member.");
     const m = this.pushMessage(me, to, body, opts?.kind ?? "text", opts?.bookingId);
     this.commit();
     return m;
@@ -394,7 +420,11 @@ export class DemoBackend implements Backend {
   subscribeToMessages() { return () => {}; }
 
   // ---------- Circles ----------
-  async listCircles() { await wait(60); return [...this.w.circles].sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
+  async listCircles() {
+    await wait(60);
+    const v = this.viewerId();
+    return this.w.circles.filter((c) => (v && c.memberIds.includes(v)) || this.allowed(v, c.ownerId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
   private circle(id: string) { const c = this.w.circles.find((x) => x.id === id); if (!c) throw new BackendError("Circle not found."); return c; }
   async createCircle(nc: NewCircle) {
     const me = this.me();
@@ -408,6 +438,7 @@ export class DemoBackend implements Backend {
   async joinCircle(id: string) {
     const me = this.me(); const c = this.circle(id);
     if (c.memberIds.includes(me)) return;
+    if (c.memberIds.some((m) => !canInteract(this.raw(me), this.raw(m), this.w.genderMode))) throw new BackendError("You can't join this circle.");
     if (c.memberIds.length >= c.maxMembers) throw new BackendError("This circle is full.");
     c.memberIds.push(me); this.commit();
   }
@@ -443,6 +474,9 @@ export class DemoBackend implements Backend {
   async listBlocked() { return this.w.blocked[this.me()] ?? []; }
 
   // ---------- Admin ----------
+  async getGenderMode() { return this.w.genderMode ?? DEFAULT_GENDER_MODE; }
+  async adminSetGenderMode(mode: GenderMode) { this.isAdmin(); this.w.genderMode = mode; this.commit(); }
+  async adminSetGender(userId: string, gender: "male" | "female") { this.isAdmin(); const p = this.raw(userId); if (p) p.gender = gender; this.commit(); }
   async adminListUsers() { this.isAdmin(); return this.w.profiles.map((p) => this.profileWithStats(p)); }
   async adminStats(): Promise<PlatformStats> {
     this.isAdmin();

@@ -20,7 +20,7 @@ function LoginForm() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (session && me) router.replace(me.onboarded ? (next.startsWith("/") ? next : "/dashboard") : "/onboarding");
+    if (session && me) router.replace(me.onboarded && me.gender ? (next.startsWith("/") ? next : "/dashboard") : "/onboarding");
   }, [session, me, next, router]);
 
   const submit = async (e: React.FormEvent, creds?: { email: string; password: string }) => {

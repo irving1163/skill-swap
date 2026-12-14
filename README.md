@@ -29,6 +29,7 @@ Built with **Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS �
 | Premium: full match explanations, advanced filters, analytics, profile customisation, learning recommendations, priority visibility | ✅ | ✅ customisation is enforced by a database trigger |
 | Premium monthly bonus credits (+20) | ❌ | ✅ via `grant_premium_bonuses()` + pg_cron (at most one per month) |
 | Learning recommendations | ✅ **rule-based, not AI** | ✅ |
+| Same-gender interaction (profiles, search, matches, messages, bookings, circles) | ✅ default: same gender only | ✅ enforced by `can_interact()` in the database; admins switch mode in Admin → Platform rules |
 
 The live Supabase backend has not been run against a hosted project yet. The SQL migration *has* been executed and security-tested in an embedded Postgres (`npm run test:db`, 20 checks). The TypeScript Supabase client code compiles, but it has not been exercised end to end against a real project. Expect a short round of fixes when you first connect it.
 
@@ -52,8 +53,8 @@ To try the full exchange flow: register, then onboard teaching *Arabic* and lear
 | `npm run dev` | Dev server |
 | `npm run build && npm start` | Production build and server |
 | `npm run build:demo` | Fully static, browser-only demo in `./out` (host it on any static host) |
-| `npm test` | Unit tests for matching, credits, recommendations and analytics (27 tests) |
-| `npm run test:db` | Runs the SQL migration in embedded Postgres and attacks it: forged credits, role escalation, booking abuse, RLS leaks (27 checks) |
+| `npm test` | Unit tests for matching, credits, recommendations and analytics (32 tests) |
+| `npm run test:db` | Runs the SQL migration in embedded Postgres and attacks it: forged credits, role escalation, booking abuse, RLS leaks (40 checks) |
 | `npm run typecheck` | TypeScript |
 
 ---
@@ -61,7 +62,7 @@ To try the full exchange flow: register, then onboard teaching *Arabic* and lear
 ## Connecting Supabase (real accounts and database)
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. **SQL Editor →** paste and run `supabase/migrations/0001_init.sql`, then `0002_premium.sql`. You can also use the CLI: `supabase db push`.
+2. **SQL Editor →** paste and run `supabase/migrations/0001_init.sql`, then `0002_premium.sql`, then `0003_grants.sql` (required on projects created after 30 May 2026), then `0004_gender.sql`. You can also use the CLI: `supabase db push`.
 3. **Storage →** create a public bucket called `avatars`, then run the two storage policies at the bottom of the migration file (they’re commented there).
 4. **Database → Extensions →** enable `pg_cron`, then run:
    ```sql
@@ -87,6 +88,16 @@ The demo profiles are **not** inserted into Supabase. Real members start from an
 - **Privacy.** Other members read profiles through the `profiles_public` view. That view masks location per the member’s settings, hides suspended accounts and hides you from people you’ve blocked. Email is never exposed.
 - **Admin.** Every admin action is re-checked in SQL with `is_admin()`. The `/admin` page guard is UX only.
 - **Secrets.** Only the anon key is public. Service-role and Stripe keys are read only in `src/app/api/*` and `src/lib/server/*` (marked `server-only`).
+
+## Same-gender interaction
+
+Set for religious reasons. Admins choose one of three platform modes in **Admin → Platform rules**:
+
+- **Same gender only (default):** members only see, match, message, book and join circles with members of their own gender.
+- **Each member chooses:** members can switch on "only connect me with members of my gender" in Settings → Privacy.
+- **Off.**
+
+Members choose Male or Female at onboarding. Gender is never shown to other members (the `profiles_public` view masks it), and members can't change it once set. Admins can correct it. Legal note: UK equality law generally restricts treating people differently because of their sex. Exceptions exist (e.g. for religion-based or single-sex services), so get legal advice before launching with the mandatory mode.
 
 ## Credit rules (`src/lib/credits.ts`, mirrored in SQL)
 

@@ -2,6 +2,7 @@
 // Usage: npm run test:db
 import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
+process.on("unhandledRejection", (e) => { console.log("UNHANDLED:", e.message); process.exit(1); });
 const db = new PGlite();
 const q = (s, p) => db.query(s, p);
 await db.exec(`
@@ -11,8 +12,9 @@ create table auth.users (id uuid primary key, email text, raw_user_meta_data jso
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant usage on schema auth to anon, authenticated;
 grant usage on schema public to anon, authenticated;
-alter default privileges in schema public grant all on tables to anon, authenticated;
-alter default privileges in schema public grant all on functions to anon, authenticated;
+create role service_role;
+-- New Supabase projects (since 30 May 2026) grant nothing automatically:
+alter default privileges in schema public revoke execute on functions from public;
 `);
 try { for (const f of process.argv.slice(2)) await db.exec(fs.readFileSync(f, "utf8")); } catch (e) { console.log("SQL ERROR:", e.message, e.position); process.exit(1); }
 console.log("migration OK");
@@ -21,6 +23,7 @@ for (const [id, n] of [[A, "Amira"], [B, "Leo"], [ADM, "Mod"]]) await q(`insert 
 await q(`update profiles set teaches='[{"skill":"Arabic","level":"expert"}]', onboarded=true where id=$1`, [A]);
 await q(`update profiles set teaches='[{"skill":"Graphic Design","level":"expert"}]', onboarded=true where id=$1`, [B]);
 await q(`update profiles set role='admin' where id=$1`, [ADM]);
+if (process.argv.some((f) => f.includes("0004"))) await q(`update profiles set gender='male' where id in ($1,$2,$3)`, [A, B, ADM]);
 const as = async (uid) => { await db.exec(`reset role; set role authenticated;`); await q(`select set_config('request.jwt.claim.sub', $1, false)`, [uid]); };
 const expectFail = async (label, fn) => { try { await fn(); console.log("❌ SHOULD HAVE FAILED:", label); } catch (e) { console.log("✅ blocked:", label, "→", e.message.slice(0, 70)); } };
 const bal = async (u) => (await (async () => { await db.exec("reset role"); return q(`select balance_of($1) b`, [u]); })()).rows[0].b;
@@ -86,7 +89,7 @@ await db.exec("reset role"); console.log("auto-complete ran:", (await q(`select 
 await as(ADM); console.log("passport entries for A:", (await q(`select count(*)::int n from passport_entries($1)`, [A])).rows[0].n);
 await as(ADM); console.log("admin sees bookings:", (await q(`select count(*)::int n from bookings`)).rows[0].n);
 await db.exec("reset role; set role anon"); await q(`select set_config('request.jwt.claim.sub', '', false)`);
-console.log("anon sees bookings:", (await q(`select count(*)::int n from bookings`)).rows[0].n, "(expect 0)");
+try { const n = (await q(`select count(*)::int n from bookings`)).rows[0].n; console.log(n === 0 ? "✅ anon sees no bookings" : "❌ anon sees bookings"); } catch { console.log("✅ anon has no access to bookings"); }
 console.log("anon sees profiles_public:", (await q(`select count(*)::int n from profiles_public`)).rows[0].n);
 
 // ---------- Premium (0002) ----------
@@ -111,4 +114,39 @@ if (process.argv.length > 3) {
   const g1 = (await q(`select grant_premium_bonuses() n`)).rows[0].n, g2 = (await q(`select grant_premium_bonuses() n`)).rows[0].n;
   console.log(g1 === 1 && g2 === 0 && (await bal(A)) === before + 20 ? "✅ premium bonus granted once per month" : `❌ bonus ${g1}/${g2}`);
   await as(A); console.log((await q(`select headline from profiles_public where id=$1`, [A])).rows[0]?.headline === "Arabic tutor" ? "✅ view exposes headline" : "❌ view");
+}
+
+// ---------- Same-gender rules (0004) ----------
+if (process.argv.some((f) => f.includes("0004"))) {
+  const F = "44444444-4444-4444-4444-444444444444";
+  await db.exec("reset role");
+  await q(`insert into auth.users values ($1, 'f@x', '{"name":"Fatima"}')`, [F]);
+  await q(`update profiles set teaches='[{"skill":"Arabic","level":"expert"}]', onboarded=true, gender='female' where id=$1`, [F]);
+  await q(`update profiles set suspended=false where id in ($1,$2)`, [A, B]);
+  await as(B);
+  let n = (await q(`select count(*)::int n from profiles_public where id=$1`, [F])).rows[0].n;
+  console.log(n === 0 ? "✅ male can't see female profile (mandatory mode)" : "❌ cross-gender profile visible");
+  n = (await q(`select count(*)::int n from profiles_public where id=$1`, [ADM])).rows[0].n; // (A blocked B earlier)
+  console.log(n === 1 ? "✅ male can see male profile" : "❌ same-gender profile hidden");
+  const g = (await q(`select gender from profiles_public where id=$1`, [ADM])).rows[0].gender;
+  console.log(g === null ? "✅ other members' gender is not exposed" : "❌ gender exposed");
+  await expectFail("male messages female", () => q(`select send_message($1, 'hi')`, [F]));
+  await expectFail("male books female", () => q(`select request_booking($1,'Arabic', now()+interval '3 days', 30, 'online')`, [F]));
+  await as(F); const fc = (await q(`insert into circles (name, category, skill, format, max_members, owner_id) values ('Sisters Arabic','languages','Arabic','online',4,$1) returning id`, [F])).rows[0].id;
+  await as(B); n = (await q(`select count(*)::int n from circles where id=$1`, [fc])).rows[0].n;
+  console.log(n === 0 ? "✅ male can't see female-led circle" : "❌ circle visible");
+  await expectFail("male joins female circle", () => q(`select join_circle($1)`, [fc]));
+  await as(F); await q(`update profiles set gender='male' where id=$1`, [F]);
+  await db.exec("reset role"); console.log((await q(`select gender from profiles where id=$1`, [F])).rows[0].gender === "female" ? "✅ member can't change own gender" : "❌ gender changed");
+  await as(B); await expectFail("member changes setting", () => q(`select admin_set_gender_mode(0)`));
+  // optional mode
+  await as(ADM); await q(`select admin_set_gender_mode(1)`);
+  await as(B); n = (await q(`select count(*)::int n from profiles_public where id=$1`, [F])).rows[0].n;
+  console.log(n === 1 ? "✅ optional mode: visible when neither restricts" : "❌ optional mode hidden");
+  await as(F); await q(`update profiles set same_gender_only=true where id=$1`, [F]);
+  await as(B); n = (await q(`select count(*)::int n from profiles_public where id=$1`, [F])).rows[0].n;
+  console.log(n === 0 ? "✅ optional mode: member's own restriction respected" : "❌ restriction ignored");
+  await as(ADM); await q(`select admin_set_gender(${"$"}1, 'male')`, [F]); await db.exec("reset role");
+  console.log((await q(`select gender from profiles where id=$1`, [F])).rows[0].gender === "male" ? "✅ admin can correct gender" : "❌ admin correction failed");
+  await as(ADM); await q(`select admin_set_gender_mode(2)`);
 }

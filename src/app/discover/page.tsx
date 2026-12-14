@@ -138,6 +138,7 @@ function Discover() {
               ))}
             </div>
           ) : (
+            !session ? <EmptyState icon={<Compass />} title="Sign in to browse members" body="Create a free account to see members and find your matches." action={<Link href="/register" className="font-semibold text-navy-900 underline">Create an account</Link>} /> :
             <EmptyState icon={<Compass />} title="No one matches those filters" body="Try a broader search or clear some filters." action={<Button variant="outline" size="sm" onClick={() => { clear(); setQ(""); }}>Reset search</Button>} />
           )}
         </div>

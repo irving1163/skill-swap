@@ -8,8 +8,9 @@ import { Button, Card, DemoTag, ErrorBox, PageHeader, Skeleton, Tabs, cn } from 
 import { useAction, useApp, useData } from "@/lib/store";
 import { fmtDate, timeAgo } from "@/lib/hooks";
 import { TX_LABELS } from "@/lib/credits";
+import { GENDER_MODES } from "@/lib/gender";
 
-type Tab = "overview" | "users" | "reports" | "exchanges" | "credits" | "categories";
+type Tab = "overview" | "users" | "reports" | "exchanges" | "credits" | "categories" | "platform";
 
 function Admin() {
   const { backend } = useApp();
@@ -22,6 +23,7 @@ function Admin() {
   const bookings = useData((b) => b.adminListAllBookings());
   const txs = useData((b) => b.adminListAllTransactions());
   const cats = useData((b) => b.adminListCategories());
+  const genderMode = useData((b) => b.getGenderMode());
   const byId = useMemo(() => Object.fromEntries((users.data ?? []).map((u) => [u.id, u])), [users.data]);
   const name = (id: string) => byId[id]?.name ?? id.slice(0, 8);
   const s = stats.data;
@@ -41,7 +43,7 @@ function Admin() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { value: "overview", label: "Overview" }, { value: "users", label: "Users", count: users.data?.length },
         { value: "reports", label: "Reports", count: openReports.length }, { value: "exchanges", label: "Exchanges", count: disputes.length },
-        { value: "credits", label: "Credits" }, { value: "categories", label: "Categories" },
+        { value: "credits", label: "Credits" }, { value: "categories", label: "Categories" }, { value: "platform", label: "Platform rules" },
       ]} />
       {stats.error && <ErrorBox message={stats.error} />}
 
@@ -79,11 +81,14 @@ function Admin() {
                   <Avatar id={u.id} url={u.avatarUrl} size={40} />
                   <div className="min-w-0 flex-1">
                     <Link href={`/profile?id=${u.id}`} className="flex items-center gap-1.5 font-semibold hover:underline">{u.name || "(no name)"}{u.verified && <BadgeCheck className="h-4 w-4 text-mint-500" />}</Link>
-                    <p className="text-xs text-navy-500">{[u.city, u.country].filter(Boolean).join(", ") || "—"} · {u.plan} · {u.role} · joined {timeAgo(u.createdAt)} · {u.exchangesCompleted} exchanges</p>
+                    <p className="text-xs text-navy-500">{u.gender ? (u.gender === "female" ? "Female" : "Male") : "Gender not set"} · {[u.city, u.country].filter(Boolean).join(", ") || "—"} · {u.plan} · {u.role} · joined {timeAgo(u.createdAt)} · {u.exchangesCompleted} exchanges</p>
                   </div>
                   {u.isDemo && <DemoTag />}
                   {u.suspended && <span className="chip bg-coral-400/15 text-coral-500">Suspended</span>}
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <select aria-label={`Correct gender for ${u.name}`} value={u.gender ?? ""} disabled={busy} onChange={(e) => e.target.value && run(() => backend.adminSetGender(u.id, e.target.value as "male" | "female"), "Gender updated")} className="h-9 rounded-full border border-navy-200 bg-white px-3 text-sm">
+                      <option value="" disabled>Gender…</option><option value="female">Female</option><option value="male">Male</option>
+                    </select>
                     <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => backend.adminSetVerified(u.id, !u.verified), u.verified ? "Verification removed" : "Marked verified")}>{u.verified ? "Unverify" : "Verify"}</Button>
                     {u.role !== "admin" && <Button size="sm" variant={u.suspended ? "soft" : "danger"} disabled={busy} onClick={() => run(() => backend.adminSetSuspended(u.id, !u.suspended), u.suspended ? "Account reinstated" : "Account suspended")}>{u.suspended ? "Reinstate" : <><ShieldOff className="h-4 w-4" />Suspend</>}</Button>}
                   </div>
@@ -148,6 +153,22 @@ function Admin() {
               ))}
             </tbody>
           </table>
+        </Card>
+      )}
+
+      {tab === "platform" && (
+        <Card className="p-5">
+          <h2 className="font-sans text-lg font-semibold">Same-gender interaction</h2>
+          <p className="mt-1 text-sm text-navy-500">Applies to profiles, search, matches, messages, bookings and circles. Enforced by the database. Existing conversations stay in members’ inboxes, but new messages follow the current rule.</p>
+          <div className="mt-4 space-y-2" role="radiogroup" aria-label="Same-gender interaction">
+            {GENDER_MODES.map((m) => (
+              <label key={m.value} className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border p-4", genderMode.data === m.value ? "border-mint-400 bg-mint-50/60" : "border-navy-100")}>
+                <input type="radio" name="gender-mode" className="mt-1 accent-mint-500" checked={genderMode.data === m.value} disabled={busy}
+                  onChange={() => run(() => backend.adminSetGenderMode(m.value), "Platform rule updated")} />
+                <span><span className="block text-sm font-semibold">{m.label}</span><span className="text-xs text-navy-500">{m.desc}</span></span>
+              </label>
+            ))}
+          </div>
         </Card>
       )}
 

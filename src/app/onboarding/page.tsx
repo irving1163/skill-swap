@@ -34,6 +34,7 @@ function Wizard() {
       if (draft.name.trim().length < 2) e.name = "Enter your name.";
       if (!draft.city.trim()) e.city = "Add your town or city (you can hide it later).";
       if (!draft.country.trim()) e.country = "Add your country.";
+      if (!draft.gender) e.gender = "Choose your gender.";
     }
     if (k === "teach" && !draft.teaches.length) e.step = "Add at least one skill you can teach — everyone knows something!";
     if (k === "learn" && !draft.learns.length) e.step = "Add at least one skill you’d like to learn.";
@@ -48,7 +49,7 @@ function Wizard() {
     if (step < STEPS.length - 1) { setStep(step + 1); window.scrollTo({ top: 0 }); return; }
     setSaving(true);
     try {
-      await backend.updateMyProfile({ name: draft.name.trim(), city: draft.city.trim(), country: draft.country.trim(), bio: draft.bio.trim(), teaches: draft.teaches, learns: draft.learns, format: draft.format, availability: draft.availability, languages: draft.languages, onboarded: true });
+      await backend.updateMyProfile({ name: draft.name.trim(), city: draft.city.trim(), country: draft.country.trim(), bio: draft.bio.trim(), teaches: draft.teaches, learns: draft.learns, format: draft.format, availability: draft.availability, languages: draft.languages, onboarded: true, ...(me!.gender ? {} : { gender: draft.gender }) });
       await reloadMe();
       toast("Profile ready — here are your matches!");
       router.push("/matches");
@@ -66,7 +67,7 @@ function Wizard() {
         {s.key === "learn" && <p className="mt-2 text-navy-500">Tell us your current level so we can match you with the right teacher.</p>}
       </div>
       <div className="card p-6 sm:p-8">
-        {s.key === "basics" && <BasicsFields draft={draft} set={set} errors={errors} />}
+        {s.key === "basics" && <BasicsFields draft={draft} set={set} errors={errors} genderLocked={!!me!.gender} />}
         {s.key === "teach" && <SkillPicker value={draft.teaches} onChange={(v) => set({ teaches: v })} levelLabel="Your experience" />}
         {s.key === "learn" && <SkillPicker value={draft.learns} onChange={(v) => set({ learns: v })} levelLabel="Your current level" exclude={draft.teaches.map((t) => t.skill)} />}
         {s.key === "format" && <FormatPicker value={draft.format} onChange={(f) => set({ format: f })} />}

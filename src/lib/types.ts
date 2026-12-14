@@ -53,6 +53,10 @@ export interface Profile {
   onboarded: boolean;
   privacy: PrivacySettings;
   /** Premium profile customisation (ignored/blocked server-side for free members) */
+  /** Used only to apply same-gender rules; never shown to other members. */
+  gender?: "male" | "female" | null;
+  /** Member's own choice when the platform lets members choose. */
+  sameGenderOnly?: boolean;
   headline?: string;
   coverTheme?: CoverTheme;
   links?: ProfileLink[];

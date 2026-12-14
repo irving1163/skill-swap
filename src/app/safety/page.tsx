@@ -37,11 +37,12 @@ export default function SafetyPage() {
 
       <section id="privacy" className="mt-12 scroll-mt-24">
         <h2 className="text-2xl font-bold">Your privacy, your controls</h2>
-        <div className="mt-5 grid gap-4 sm:grid-cols-3">
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
           {[
             [EyeOff, "Private by default", "Your email and contact details are never shown on your profile."],
             [MapPin, "Location control", "Show your city, only your country, or hide your location entirely."],
             [MessageSquareWarning, "Message control", "Choose whether everyone, only matches or nobody can message you."],
+            [HeartHandshake, "Same-gender connections", "Members are connected only with others of the same gender. Your gender is never shown on your profile."],
           ].map(([I, t, b]) => { const Icon = I as typeof EyeOff; return <div key={t as string} className="card p-5"><Icon className="h-5 w-5 text-mint-500" /><h3 className="mt-3 font-sans font-semibold">{t as string}</h3><p className="mt-1 text-sm text-navy-600">{b as string}</p></div>; })}
         </div>
         <p className="mt-4 text-sm text-navy-500">Change these in <Link href="/settings" className="font-semibold underline">Settings → Privacy</Link>.</p>

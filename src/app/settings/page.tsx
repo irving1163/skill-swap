@@ -11,7 +11,7 @@ import { usePeople } from "@/lib/hooks";
 import type { PrivacySettings, Profile } from "@/lib/types";
 import { COVER_THEMES, MAX_LINKS, isPremium, validLink } from "@/lib/premium";
 import { DemoPlanToggle, PremiumBadge, PremiumLock } from "@/components/Premium";
-import { Plus, X } from "lucide-react";
+import { Plus, X, Users as UsersIcon } from "lucide-react";
 
 type Tab = "profile" | "skills" | "privacy" | "account" | "blocked";
 
@@ -52,7 +52,8 @@ function Settings() {
     if ((draft.links ?? []).some((l) => !validLink(l.url))) e.links = "Links must be full web addresses starting with https://";
     setErrors(e);
     if (Object.keys(e).length) return toast(Object.values(e)[0], "error");
-    await run(() => backend.updateMyProfile({ name: draft.name.trim(), city: draft.city.trim(), country: draft.country.trim(), bio: draft.bio.trim(), teaches: draft.teaches, learns: draft.learns, format: draft.format, availability: draft.availability, languages: draft.languages, privacy: draft.privacy,
+    await run(() => backend.updateMyProfile({ name: draft.name.trim(), city: draft.city.trim(), country: draft.country.trim(), bio: draft.bio.trim(), teaches: draft.teaches, learns: draft.learns, format: draft.format, availability: draft.availability, languages: draft.languages, privacy: draft.privacy, sameGenderOnly: !!draft.sameGenderOnly,
+      ...(me!.gender ? {} : draft.gender ? { gender: draft.gender } : {}),
       ...(isPremium(me) ? { headline: (draft.headline ?? "").trim(), coverTheme: draft.coverTheme ?? "navy", links: (draft.links ?? []).filter((l) => l.url.trim()) } : {}) }), "Changes saved");
   };
 
@@ -60,6 +61,7 @@ function Settings() {
   const [pw, setPw] = useState("");
   const [accErr, setAccErr] = useState<string | null>(null);
   const blocked = useData((b) => b.listBlocked());
+  const genderMode = useData((b) => b.getGenderMode());
   const blockedPeople = usePeople(blocked.data ?? []);
 
   const saveBar = (
@@ -75,7 +77,7 @@ function Settings() {
 
       {tab === "profile" && (
         <div className="space-y-5">
-          <Section title="Your profile" desc="This is what other members see."><BasicsFields draft={draft} set={set} errors={errors} /></Section>
+          <Section title="Your profile" desc="This is what other members see."><BasicsFields draft={draft} set={set} errors={errors} genderLocked={!!me!.gender} /></Section>
           {isPremium(me) ? (
             <Section title="Customise your profile" desc="Stand out with a headline, cover colour and portfolio links.">
               <div className="space-y-5">
@@ -128,6 +130,17 @@ function Settings() {
 
       {tab === "privacy" && (
         <div className="space-y-5">
+          {genderMode.data === 2 && (
+            <div className="flex gap-3 rounded-2xl bg-mint-50 p-4 text-sm text-mint-900 ring-1 ring-mint-200"><UsersIcon className="h-5 w-5 shrink-0" />SkillSwap connects members only with others of the same gender. You’ll only see, message, book and join circles with members of your gender.</div>
+          )}
+          {genderMode.data === 1 && (
+            <Section title="Who you connect with">
+              <label className="flex cursor-pointer items-start justify-between gap-4 rounded-2xl border border-navy-100 p-4">
+                <span><span className="block text-sm font-semibold">Only connect me with members of my gender</span><span className="text-xs text-navy-500">You’ll only see, message, book and join circles with members of the same gender, and they’ll only see you.</span></span>
+                <input type="checkbox" role="switch" checked={!!draft.sameGenderOnly} onChange={(e) => set({ sameGenderOnly: e.target.checked })} className="mt-1 h-5 w-5 accent-mint-500" />
+              </label>
+            </Section>
+          )}
           <Section title="Location" desc="Your exact address is never collected or shown.">
             <Radio name="Location visibility" value={draft.privacy.showLocation} onChange={(v) => setPrivacy({ showLocation: v })} options={[{ v: "city", label: "Show my city and country" }, { v: "country", label: "Show only my country" }, { v: "hidden", label: "Hide my location", desc: "Location-based matching will be less accurate." }]} />
           </Section>

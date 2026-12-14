@@ -1,3 +1,4 @@
+import type { GenderMode } from "../gender";
 import type { Booking, Circle, Conversation, CreditTx, Message, PlatformStats, Profile, Report, Review } from "../types";
 
 export interface Session {
@@ -90,7 +91,12 @@ export interface Backend {
   unblockUser(id: string): Promise<void>;
   listBlocked(): Promise<string[]>;
 
+  /** Platform-wide same-gender setting (readable by everyone). */
+  getGenderMode(): Promise<GenderMode>;
+
   // Admin (server enforces role — these fail for non-admins)
+  adminSetGenderMode(mode: GenderMode): Promise<void>;
+  adminSetGender(userId: string, gender: "male" | "female"): Promise<void>;
   adminListUsers(): Promise<Profile[]>;
   adminStats(): Promise<PlatformStats>;
   adminListReports(): Promise<Report[]>;
